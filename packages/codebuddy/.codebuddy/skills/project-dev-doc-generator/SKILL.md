@@ -82,24 +82,103 @@ description: "把任意代码项目整理成统一格式、代码引用式讲解
 
 > 脚本路径中的 `<SKILL_ROOT>`：在 Trae 为 `.trae`，在 CodeBuddy 为 `.codebuddy`，因此双平台包可逐字节相同。本 skill 所在脚本为 `<SKILL_ROOT>/skills/project-dev-doc-generator/scripts/doc_state.py`。
 
-## 工作流程
+## 工作流程（推荐顺序）
+
+### 首次生成（完整流程）
 
 1. **确定项目根**：被文档化项目根目录（含源码的那一层）。
-2. **扫描与排除**：递归收集源码文件，排除 `node_modules` `.git` `dist` `build` `venv` `__pycache__` 及常见依赖 / 构建目录（见脚本）。
-3. **分层归类**：按"分层拆分规则"把文件分到 frontend / backend / shared。
-4. **差异检查**（若 `.doc_state.json` 已存在）：
+2. **预创建输出目录**（可选）：
    ```bash
-   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/doc_state.py --mode diff --root <项目根>
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/prepare_output.py --root <项目根>
    ```
-   仅保留新增 / 变更文件进入撰写。
-5. **提取与撰写**：对每个目标文件，提取关键单元（入口 / 函数 / 类 / 配置段），按"固定模板"撰写：先放 `相对路径:行号` 代码引用，再讲作用 / 逻辑 / 细节 / 调用关系。
-6. **写入 project-docs/**：生成 `frontend.md` / `backend.md` / `shared.md` 与导航 `README.md`。
-7. **更新状态**：
+   创建 `project-docs/` 目录和初始文件。
+3. **自动生成文档骨架**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/generate_docs.py --root <项目根>
+   ```
+   脚本会自动扫描、分层归类、生成文档骨架到 `project-docs/`。
+4. **检查覆盖完整性**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_completeness.py --root <项目根>
+   ```
+   确认所有文件已文档，覆盖率 100%。
+5. **检查格式规范**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_format.py --root <项目根>
+   ```
+   修复所有格式错误（标题层级、代码引用、讲解字段等）。
+6. **验证代码引用**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_evidence.py --root <项目根> [--strict]
+   ```
+   验证所有代码引用块中的 file:line 是否与实际文件匹配。`--strict` 模式会检查引用代码内容是否一致。
+7. **Agent 补充讲解**：读取生成的骨架文档，为每个代码引用块补充作用/逻辑/细节/调用关系讲解。
+8. **更新状态**：
    ```bash
    python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/doc_state.py --mode update --root <项目根>
    ```
 
+### 增量补充（代码更新后）
+
+1. **检查差异**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/doc_state.py --mode diff --root <项目根>
+   ```
+   或使用完整性检查：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_completeness.py --root <项目根>
+   ```
+2. **重新生成骨架**（仅新增/变更文件）：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/generate_docs.py --root <项目根>
+   ```
+3. **检查格式**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_format.py --root <项目根>
+   ```
+4. **Agent 补充讲解**：为新增/变更文件补充讲解内容。
+5. **更新状态**：
+   ```bash
+   python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/doc_state.py --mode update --root <项目根>
+   ```
+
+### 强制重新生成（忽略历史）
+
+```bash
+python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/generate_docs.py --root <项目根> --force
+```
+
 ## 脚本清单
+
+- `scripts/prepare_output.py`：预创建输出目录结构。
+  - **何时用**：首次生成文档前；需要初始化输出目录时。
+  - **做什么**：在被文档化项目根目录下创建 `project-docs/` 及相关目录和初始文件（README.md、.doc_state.json、空的文档文件）。
+  - **用法**：`python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/prepare_output.py --root <项目根>`
+  - 退出码 0 正常，非 0 表示参数或 IO 错误。
+
+- `scripts/generate_docs.py`：自动扫描项目并生成文档骨架。
+  - **何时用**：首次生成文档时；需要强制重新生成所有文档时加 `--force`。
+  - **做什么**：递归收集项目源码文件，按分层规则归类（frontend/backend/shared），为每个文件生成文档骨架，写入 `project-docs/` 目录。
+  - **用法**：`python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/generate_docs.py --root <项目根> [--force]`
+  - 退出码 0 正常，非 0 表示参数或 IO 错误。
+
+- `scripts/check_completeness.py`：检查文档覆盖完整性。
+  - **何时用**：生成文档后检查覆盖率；补充文档前确认哪些文件需要补充。
+  - **做什么**：扫描项目源码文件，对比 `.doc_state.json` 记录，输出已文档/未文档/内容变更文件列表和覆盖率。
+  - **用法**：`python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_completeness.py --root <项目根> [--json]`
+  - 退出码 0 全部覆盖，10 存在未文档或变更文件。
+
+- `scripts/check_format.py`：验证文档格式是否符合规范。
+  - **何时用**：生成文档后检查格式；补充文档后验证格式一致性。
+  - **做什么**：检查 `project-docs/` 下的文档文件是否符合 `doc-style-guide.md` 定义的格式规范（标题层级、代码引用块、讲解字段等）。
+  - **用法**：`python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_format.py --root <项目根> [--json]`
+  - 退出码 0 格式通过，10 格式检查失败。
+
+- `scripts/check_evidence.py`：验证代码引用块中的行号是否与实际文件匹配。
+  - **何时用**：生成文档后验证代码引用；补充讲解前确保引用有效。
+  - **做什么**：扫描 `project-docs/` 下的文档文件，提取所有代码引用块中的 `file:line`，验证文件是否存在、行号是否在有效范围内。`--strict` 模式会检查引用代码内容是否与实际一致。
+  - **用法**：`python <SKILL_ROOT>/skills/project-dev-doc-generator/scripts/check_evidence.py --root <项目根> [--strict] [--json]`
+  - 退出码 0 所有引用有效，10 存在无效引用。
 
 - `scripts/doc_state.py`：扫描 / 哈希 / 差异，支撑增量补充。
   - **何时用**：每次生成或补充文档前跑 `--mode diff` 看有哪些文件要补；每次撰写完成后跑 `--mode update` 刷新哈希。
