@@ -101,23 +101,7 @@ def check_doc_format(file_path: str) -> list[dict]:
             if code_blocks:
                 code_blocks[-1]["end"] = i
 
-    # 检查是否有讲解字段
-    has_role = False
-    has_logic = False
-    has_detail = False
-    has_call = False
-
-    for line in lines:
-        if line.startswith("- 作用：") or line.startswith("- 作用:"):
-            has_role = True
-        if line.startswith("- 逻辑：") or line.startswith("- 逻辑:"):
-            has_logic = True
-        if line.startswith("- 细节：") or line.startswith("- 细节:"):
-            has_detail = True
-        if line.startswith("- 调用关系：") or line.startswith("- 调用关系:"):
-            has_call = True
-
-    # 检查每个 ### 标题后是否有代码块和讲解
+    # 检查每个 ### 标题后是否有代码块和段落讲解
     h3_sections = []
     current_h3 = None
 
@@ -125,12 +109,13 @@ def check_doc_format(file_path: str) -> list[dict]:
         if line.startswith("### "):
             if current_h3:
                 h3_sections.append(current_h3)
-            current_h3 = {"title": line, "line": i, "has_code": False, "has_explanation": False}
+            current_h3 = {"title": line, "line": i, "has_code": False, "has_paragraph": False}
         elif current_h3:
             if line.startswith("```"):
                 current_h3["has_code"] = True
-            if line.startswith("- 作用") or line.startswith("- 逻辑") or line.startswith("- 细节") or line.startswith("- 调用关系"):
-                current_h3["has_explanation"] = True
+            # 检查是否有缩进的段落讲解（4个空格开头的非空行）
+            if line.startswith("    ") and line.strip() and not line.startswith("    ```"):
+                current_h3["has_paragraph"] = True
 
     if current_h3:
         h3_sections.append(current_h3)
@@ -144,12 +129,12 @@ def check_doc_format(file_path: str) -> list[dict]:
                 "type": "error",
                 "message": f"标题 '{section['title']}' 后缺少代码引用块"
             })
-        if not section["has_explanation"]:
+        if not section["has_paragraph"]:
             issues.append({
                 "file": filename,
                 "line": section["line"],
                 "type": "warning",
-                "message": f"标题 '{section['title']}' 后缺少作用/逻辑/细节/调用关系讲解"
+                "message": f"标题 '{section['title']}' 后缺少段落讲解（需要用 4 个空格缩进的段落描述代码逻辑）"
             })
 
     return issues
